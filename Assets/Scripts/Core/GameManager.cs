@@ -1,5 +1,4 @@
-﻿using System;
-using UnityEngine;
+﻿using UnityEngine;
 
 public class GameManager : MonoBehaviour
 {
@@ -11,16 +10,16 @@ public class GameManager : MonoBehaviour
     [SerializeField] private GameObject mobileControls;
     [SerializeField] private GameObject interactPanel;
 
-    private bool isQuestActive;
+    public GameState CurrentState { get; private set; }
+        = GameState.NotStarted;
+
     private float elapsedTime;
     private int lastReportedSecond;
 
     private void Awake()
     {
         SetGameplayEnabled(false);
-
-        questPanel.SetActive(false);
-        mobileControls.SetActive(false);
+        SetGameplayUI(false);
     }
 
     private void OnEnable()
@@ -41,7 +40,7 @@ public class GameManager : MonoBehaviour
 
     private void Update()
     {
-        if (!isQuestActive)
+        if (CurrentState != GameState.Playing)
             return;
 
         elapsedTime += Time.deltaTime;
@@ -54,53 +53,76 @@ public class GameManager : MonoBehaviour
             GameEvents.RaiseTimerUpdated(currentSecond);
         }
     }
-    private void HandleBackToMainMenu()
-    {
-        isQuestActive = false;
 
-        SetGameplayEnabled(false);
-
-        questPanel.SetActive(false);
-        mobileControls.SetActive(false);
-        interactPanel.SetActive(false);
-    }
-    private void HandleOpenPauseMenu(bool value)
-    {
-        SetGameplayEnabled(value);
-
-        questPanel.SetActive(value);
-        mobileControls.SetActive(value);
-        interactPanel.SetActive(false);
-    }
     public void StartQuest()
     {
-        Time.timeScale = 1f;
+        if (CurrentState != GameState.NotStarted)
+            return;
+
         elapsedTime = 0f;
         lastReportedSecond = 0;
-        isQuestActive = true;
 
-        questPanel.SetActive(true);
-        mobileControls.SetActive(true);
+        CurrentState = GameState.Playing;
+
+        Time.timeScale = 1f;
 
         SetGameplayEnabled(true);
+        SetGameplayUI(true);
 
         GameEvents.RaiseTimerUpdated(0);
         GameEvents.RaiseQuestStarted();
     }
 
-    public void CompleteQuest()
+    public void PauseQuest()
     {
-        if (!isQuestActive)
+        if (CurrentState != GameState.Playing)
             return;
 
-        isQuestActive = false;
+        CurrentState = GameState.Paused;
+
+        Time.timeScale = 0f;
 
         SetGameplayEnabled(false);
+        SetGameplayUI(false);
+    }
 
-        questPanel.SetActive(false);
-        mobileControls.SetActive(false);
+    public void ResumeQuest()
+    {
+        if (CurrentState != GameState.Paused)
+            return;
+
+        CurrentState = GameState.Playing;
+
+        Time.timeScale = 1f;
+
+        SetGameplayEnabled(true);
+        SetGameplayUI(true);
+    }
+
+    public void CompleteQuest()
+    {
+        if (CurrentState != GameState.Playing)
+            return;
+
+        CurrentState = GameState.Completed;
+
+        SetGameplayEnabled(false);
+        SetGameplayUI(false);
 
         GameEvents.RaiseQuestCompleted();
+    }
+
+    private void HandleBackToMainMenu()
+    {
+        PauseQuest();
+    }
+
+    private void HandleOpenPauseMenu(bool value)
+    {
+        if (value)
+            ResumeQuest();
+        else
+            PauseQuest();
     }
 
     private void SetGameplayEnabled(bool value)
@@ -110,6 +132,13 @@ public class GameManager : MonoBehaviour
             if (controller != null)
                 controller.enabled = value;
         }
+    }
+
+    private void SetGameplayUI(bool value)
+    {
+        questPanel.SetActive(value);
+        mobileControls.SetActive(value);
+        interactPanel.SetActive(false);
     }
 
     public float GetElapsedTime()

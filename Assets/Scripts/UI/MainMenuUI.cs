@@ -6,7 +6,13 @@ using UnityEngine.Serialization;
 using UnityEngine.UI;
 using TMPro;
 using UI_InputSystem.Base;
-
+public enum GameState
+{
+    NotStarted,
+    Playing,
+    Paused,
+    Completed
+}
 public class MainMenuUI : MonoBehaviour
 {
     [SerializeField] private TMP_Text finalTimeText;
@@ -24,6 +30,8 @@ public class MainMenuUI : MonoBehaviour
     [SerializeField] private Button tutorialStartButton;
     [SerializeField] private Button leaderboardButton;
     [SerializeField] private Button completeLeaderboardButton;
+    [SerializeField] private Button resumeButton;
+    [SerializeField] private Button restartButton;
     [Header("References")]
     [SerializeField] private GameManager gameManager; 
     [SerializeField] private LootLockerManager lootLockerManager;
@@ -39,6 +47,8 @@ public class MainMenuUI : MonoBehaviour
         tutorialStartButton.onClick.AddListener(BeginQuest);
         leaderboardButton.onClick.AddListener(OpenLeaderboard);
         completeLeaderboardButton.onClick.AddListener(OpenLeaderboardFromComplete);
+        resumeButton.onClick.AddListener(ResumeGame);
+        restartButton.onClick.AddListener(RestartGame);
     }
     private void OnEnable()
     {
@@ -54,12 +64,16 @@ public class MainMenuUI : MonoBehaviour
     
     public void ShowStartMenu()
     {
+        gameManager.PauseQuest();
+
         startMenuPanel.SetActive(true);
         settingsPanel.SetActive(false);
         completePanel.SetActive(false);
         tutorialPanel.SetActive(false);
 
         Time.timeScale = 0f;
+
+        UpdateMenuButtons();
     }
 
     private void Start()
@@ -75,23 +89,48 @@ public class MainMenuUI : MonoBehaviour
             startMenuPanel.SetActive(false);
 
             GameEvents.RaiseStartQuest();
-          //  gameManager.StartQuest();
 
             AudioManager.Instance.PlayMusic();
         }
         else
         {
-            startMenuPanel.SetActive(true);
+            ShowStartMenu();
         }
     }
+    private void UpdateMenuButtons()
+    {
+        bool hasStarted =
+            gameManager.CurrentState != GameState.NotStarted;
 
+        startButton.gameObject.SetActive(!hasStarted);
+        resumeButton.gameObject.SetActive(hasStarted);
+        restartButton.gameObject.SetActive(hasStarted);
+
+        resumeButton.interactable =
+            gameManager.CurrentState == GameState.Paused;
+    }
     private void StartGame()
     {
+        if (gameManager.CurrentState != GameState.NotStarted)
+            return;
+
         startMenuPanel.SetActive(false);
         settingsPanel.SetActive(false);
         tutorialPanel.SetActive(true);
+
         AudioManager.Instance.PlayMusic();
         AudioManager.Instance.PlaySFX(SoundType.PanelOpen);
+    }
+    private void ResumeGame()
+    {
+        if (gameManager.CurrentState != GameState.Paused)
+            return;
+
+        startMenuPanel.SetActive(false);
+        settingsPanel.SetActive(false);
+        tutorialPanel.SetActive(false);
+
+        gameManager.ResumeQuest();
     }
     private void BeginQuest()
     {
@@ -105,7 +144,7 @@ public class MainMenuUI : MonoBehaviour
     }
     private void OpenLeaderboardFromComplete()
     {
-        GameEvents.RaiseOpenLeaderboard(startMenuPanel);
+        GameEvents.RaiseOpenLeaderboard(completePanel);
     }
     private void OpenSettings()
     {
@@ -148,11 +187,7 @@ public class MainMenuUI : MonoBehaviour
     }
     private void CompleteGame()
     {
-        completePanel.SetActive(false);
-        startMenuPanel.SetActive(true);
-        
-        startButton.onClick.RemoveListener(StartGame);
-        startButton.onClick.AddListener(RestartGame);
+        ShowStartMenu();
     }
     private void OnDestroy()
     {
@@ -164,5 +199,7 @@ public class MainMenuUI : MonoBehaviour
         tutorialStartButton.onClick.RemoveListener(BeginQuest);
          leaderboardButton.onClick.RemoveListener(OpenLeaderboard);
          completeLeaderboardButton.onClick.RemoveListener(OpenLeaderboardFromComplete);
+         resumeButton.onClick.RemoveListener(ResumeGame);
+         restartButton.onClick.RemoveListener(RestartGame);
     }
 }

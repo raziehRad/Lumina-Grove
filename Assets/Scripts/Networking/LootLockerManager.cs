@@ -2,113 +2,165 @@
 using System.Threading.Tasks;
 using UnityEngine;
 using LootLocker.Requests;
-using Nakama;
 
 public class LootLockerManager : MonoBehaviour
-    {
-        public bool isLoggedIn;
-        [SerializeField] private string leaderboardKey="38951";
-        private void Start()
-        {
-            StartGuestSession();
-        }
-        void StartGuestSession()
-        {
-            LootLockerSDKManager.StartGuestSession((response) =>
-            {
-                if (!response.success)
-                {
-                    Debug.LogWarning("player authentication failed"+response.errorData.message);
-                }
-                else
-                {
-                    isLoggedIn = true;
-                    Debug.Log("successfully authentication player");
-                    GameEvents.RaiseShowNicknamePanel();
-                }
-            });
-        }
+{
+    public bool isLoggedIn;
 
-        public void SubmitScore(int _score)
+    [SerializeField] private string leaderboardKey = "38951";
+
+    private const string NicknameKey = "PlayerNickname";
+
+    private void Start()
+    {
+        StartGuestSession();
+    }
+
+    private void StartGuestSession()
+    {
+        LootLockerSDKManager.StartGuestSession(response =>
         {
-            if (!isLoggedIn)
+            if (!response.success)
             {
+                Debug.LogWarning(
+                    "Player authentication failed: " +
+                    response.errorData.message
+                );
+
                 return;
             }
-            LootLockerSDKManager.SubmitScore("joy3uqmr",_score,leaderboardKey, response =>
+
+            isLoggedIn = true;
+
+            Debug.Log("Successfully authenticated player.");
+
+            GameEvents.RaiseShowNicknamePanel();
+        });
+    }
+
+    public void SubmitScore(int _score)
+    {
+        if (!isLoggedIn)
+            return;
+
+        LootLockerSDKManager.SubmitScore(
+            "joy3uqmr",
+            _score,
+            leaderboardKey,
+            response =>
             {
                 if (!response.success)
                 {
-                    Debug.Log("failed to submit ,error" +response.errorData.message);
+                    Debug.LogWarning(
+                        "Failed to submit score: " +
+                        response.errorData.message
+                    );
                 }
                 else
                 {
-                    Debug.Log("successfully submited score"+ _score);
-                    
+                    Debug.Log(
+                        "Successfully submitted score: " + _score
+                    );
                 }
             });
+    }
+
+    public async Task<LootLockerGetScoreListResponse> GetLeaderboard()
+    {
+        var tcs =
+            new TaskCompletionSource<LootLockerGetScoreListResponse>();
+
+        if (!isLoggedIn)
+        {
+            tcs.TrySetResult(null);
+            return await tcs.Task;
         }
 
-     
-        public async Task<LootLockerGetScoreListResponse> GetLeaderboard()
-        {
-            var tcs = new TaskCompletionSource<LootLockerGetScoreListResponse>();
-
-            if (!isLoggedIn)
+        LootLockerSDKManager.GetScoreList(
+            leaderboardKey,
+            50,
+            0,
+            response =>
             {
-                tcs.TrySetResult(null);
-                return await tcs.Task;
+                if (!response.success)
+                {
+                    Debug.LogError(
+                        "Failed to get leaderboard: " +
+                        response.errorData.message
+                    );
+                }
+                else
+                {
+                    Debug.Log("Leaderboard loaded successfully!");
+                }
+
+                tcs.TrySetResult(response);
+            });
+
+        return await tcs.Task;
+    }
+
+    public async Task<bool> HasChosenNickname()
+    {
+        var tcs = new TaskCompletionSource<string>();
+
+        LootLockerSDKManager.GetPlayerName(response =>
+        {
+            if (!response.success)
+            {
+                tcs.TrySetException(
+                    new InvalidOperationException(
+                        "Failed to retrieve nickname."
+                    )
+                );
+
+                return;
             }
 
-            LootLockerSDKManager.GetScoreList(
-                leaderboardKey,
-                50,
-                0,
-                response =>
-                {
-                    if (!response.success)
-                    {
-                        Debug.LogError(
-                            "Failed to get leaderboard: " +
-                            response.errorData.message
-                        );
-                    }
-                    else
-                    {
-                        Debug.Log("Leaderboard loaded successfully!");
-                    }
+            tcs.TrySetResult(response.name);
+        });
 
-                    tcs.TrySetResult(response);
-                }
-            );
+        string serverNickname = await tcs.Task;
 
-            return await tcs.Task;
-        }
-
-        public async Task<bool> HasChosenNickname()
+        // Use the existing LootLocker nickname.
+        if (!string.IsNullOrWhiteSpace(serverNickname))
         {
-            var tcs = new TaskCompletionSource<bool>();
+            PlayerPrefs.SetString(NicknameKey, serverNickname);
+            PlayerPrefs.Save();
 
-            LootLockerSDKManager.GetPlayerName(response =>
-            {
-                bool hasName = response.success &&
-                               !string.IsNullOrWhiteSpace(response.name);
-
-                tcs.TrySetResult(hasName);
-            });
-
-            return await tcs.Task;
+            return true;
         }
 
-        public async Task<bool> SetNickname(string nickname)
+        // Restore the locally saved nickname.
+        string savedNickname =
+            PlayerPrefs.GetString(NicknameKey, "");
+
+        if (!string.IsNullOrWhiteSpace(savedNickname))
         {
-            var tcs = new TaskCompletionSource<bool>();
-
-            LootLockerSDKManager.SetPlayerName(nickname, response =>
-            {
-                tcs.TrySetResult(response.success);
-            });
-
-            return await tcs.Task;
+            return await SetNickname(savedNickname);
         }
+
+        // No nickname has been registered.
+        return false;
     }
+
+    public async Task<bool> SetNickname(string nickname)
+    {
+        var tcs = new TaskCompletionSource<bool>();
+
+        LootLockerSDKManager.SetPlayerName(nickname, response =>
+        {
+            if (response.success)
+            {
+                PlayerPrefs.SetString(NicknameKey, nickname);
+                PlayerPrefs.Save();
+
+                Debug.Log("Nickname saved locally: " + nickname);
+            }
+
+            tcs.TrySetResult(response.success);
+        });
+
+        return await tcs.Task;
+    }
+}

@@ -1,9 +1,8 @@
 ﻿using System;
+using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
-using System.Threading.Tasks;
-using UnityEngine.Serialization;
 
 public class NicknameUIController : MonoBehaviour
 {
@@ -12,7 +11,7 @@ public class NicknameUIController : MonoBehaviour
     [SerializeField] private TMP_InputField nicknameInput;
     [SerializeField] private Button confirmButton;
     [SerializeField] private TMP_Text errorText;
-    
+
     [Header("References")]
     [SerializeField] private LootLockerManager lootLockerManager;
 
@@ -20,6 +19,7 @@ public class NicknameUIController : MonoBehaviour
     {
         nicknamePanel.SetActive(false);
         errorText.gameObject.SetActive(false);
+
         confirmButton.onClick.AddListener(OnConfirmClicked);
     }
 
@@ -35,19 +35,35 @@ public class NicknameUIController : MonoBehaviour
 
     public async void ShowNicknamePanel()
     {
-       bool hasNickname = await lootLockerManager.HasChosenNickname();
-
-        nicknamePanel.SetActive(!hasNickname);
-
-        if (!hasNickname)
+        try
         {
-            nicknameInput.text = "";
-            errorText.gameObject.SetActive(false);
-            confirmButton.interactable = true;
+            bool hasNickname =
+                await lootLockerManager.HasChosenNickname();
+
+            if (this == null)
+                return;
+
+            nicknamePanel.SetActive(!hasNickname);
+
+            if (!hasNickname)
+            {
+                nicknameInput.text = "";
+                errorText.gameObject.SetActive(false);
+                confirmButton.interactable = true;
+            }
+            else
+            {
+                Debug.Log("Welcome back!");
+            }
         }
-        else
+        catch (Exception exception)
         {
-            Debug.Log("Welcome back!");
+            if (this == null)
+                return;
+
+            nicknamePanel.SetActive(false);
+
+            Debug.LogWarning(exception.Message);
         }
     }
 
@@ -69,16 +85,22 @@ public class NicknameUIController : MonoBehaviour
 
     private async Task SaveNickname(string nickname)
     {
-        bool success = await lootLockerManager.SetNickname(nickname);
+        bool success =
+            await lootLockerManager.SetNickname(nickname);
+
+        if (this == null)
+            return;
 
         if (success)
         {
             nicknamePanel.SetActive(false);
+
             Debug.Log("Nickname registered successfully!");
         }
         else
         {
             ShowError("Could not save nickname. Try again.");
+
             confirmButton.interactable = true;
         }
     }
@@ -87,5 +109,10 @@ public class NicknameUIController : MonoBehaviour
     {
         errorText.text = message;
         errorText.gameObject.SetActive(true);
+    }
+
+    private void OnDestroy()
+    {
+        confirmButton.onClick.RemoveListener(OnConfirmClicked);
     }
 }
